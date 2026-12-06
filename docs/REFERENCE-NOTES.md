@@ -68,6 +68,10 @@ globalThis.SillyTavern.getContext()
 这需要额外的 ASR、低延迟后端和音频传输，不能仅靠 MiniMax 或 ElevenLabs
 的 TTS 接口完成。
 
+本项目的后续路线已经改为豆包 Seeduplex 端到端实时语音。它可以在一次
+会话中完成听懂、生成回答和发声，因此不需要再分别接 ASR 与 MiniMax /
+ElevenLabs TTS。实现说明见 `docs/SEEDUPLEX-PROTOCOL.md`。
+
 ## 生图设计
 
 参考项目支持 NovelAI、GPT 生图和 ComfyUI，并把出图提示词与角色参考图纳入生成请求。生图结果作为手机图片消息显示。

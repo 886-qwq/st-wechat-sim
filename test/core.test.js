@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildDialogContext,
+  buildSeeduplexInstructions,
   buildWeChatPrompt,
   normalizeSettings,
   sanitizeReply,
@@ -63,4 +65,46 @@ test("prompt includes character data, continuity and chat-only rules", () => {
   assert.match(prompt, /阿澄记得用户喜欢雨天/);
   assert.match(prompt, /我们在车站告别/);
   assert.match(prompt, /用户：在吗/);
+});
+
+test("Seeduplex instructions keep the character and reject narration", () => {
+  const instructions = buildSeeduplexInstructions({
+    character: {
+      name: "阿澄",
+      description: "安静但很细心",
+      personality: "克制、温柔",
+    },
+    userName: "小满",
+    userPersona: "用户喜欢雨天。",
+    history: [{ role: "user", content: "在吗" }],
+    mainChat: [{ mes: "我们在车站告别。", is_user: false }],
+    externalMemory: "阿澄记得用户怕打雷。",
+    settings: normalizeSettings({}),
+  });
+
+  assert.match(instructions, /阿澄/);
+  assert.match(instructions, /小满/);
+  assert.match(instructions, /不写旁白/);
+  assert.match(instructions, /阿澄记得用户怕打雷/);
+});
+
+test("dialog context uses complete user and assistant pairs", () => {
+  const context = buildDialogContext(
+    [
+      { role: "assistant", content: "先忽略" },
+      { role: "user", content: "第一句" },
+      { role: "user", content: "第二句" },
+      { role: "assistant", content: "回复" },
+      { role: "user", content: "还没回复" },
+    ],
+    10,
+  );
+
+  assert.deepEqual(
+    context.map((item) => [item.role, item.text]),
+    [
+      ["user", "第一句\n第二句"],
+      ["assistant", "回复"],
+    ],
+  );
 });

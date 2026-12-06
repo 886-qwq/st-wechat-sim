@@ -6,6 +6,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
   useMainChatContext: true,
   persistHistory: true,
   assistantDelayMs: 420,
+  voiceBridgeUrl: "ws://127.0.0.1:8788/seeduplex",
+  voiceModel: "1.2.6.1",
+  voiceId: "zh_female_xiaohe_jupiter_bigtts",
+  voiceSpeed: 0,
+  voiceLoudness: 0,
+  voiceDialogContextTurns: 10,
 });
 
 const NARRATION_PATTERNS = [
@@ -61,6 +67,39 @@ export function normalizeSettings(settings = {}) {
       DEFAULT_SETTINGS.assistantDelayMs,
       0,
       5000,
+    ),
+    voiceBridgeUrl:
+      String(settings.voiceBridgeUrl ?? DEFAULT_SETTINGS.voiceBridgeUrl).trim() ||
+      DEFAULT_SETTINGS.voiceBridgeUrl,
+    voiceModel:
+      String(settings.voiceModel ?? DEFAULT_SETTINGS.voiceModel).trim() ||
+      DEFAULT_SETTINGS.voiceModel,
+    voiceId:
+      String(settings.voiceId ?? DEFAULT_SETTINGS.voiceId).trim() ||
+      DEFAULT_SETTINGS.voiceId,
+    voiceSpeed: Math.min(
+      100,
+      Math.max(
+        -50,
+        Number.isFinite(Number(settings.voiceSpeed))
+          ? Number(settings.voiceSpeed)
+          : DEFAULT_SETTINGS.voiceSpeed,
+      ),
+    ),
+    voiceLoudness: Math.min(
+      100,
+      Math.max(
+        -50,
+        Number.isFinite(Number(settings.voiceLoudness))
+          ? Number(settings.voiceLoudness)
+          : DEFAULT_SETTINGS.voiceLoudness,
+      ),
+    ),
+    voiceDialogContextTurns: toPositiveInteger(
+      settings.voiceDialogContextTurns,
+      DEFAULT_SETTINGS.voiceDialogContextTurns,
+      0,
+      20,
     ),
   };
 }
@@ -188,6 +227,111 @@ export function buildWeChatPrompt({
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+export function buildSeeduplexInstructions({
+  character,
+  userName = "用户",
+  userPersona = "",
+  history = [],
+  mainChat = [],
+  externalMemory = "",
+  settings = DEFAULT_SETTINGS,
+}) {
+  const safeSettings = normalizeSettings(settings);
+  const charName = characterDisplayName(character);
+  const description = cardField(character, "description").slice(0, 5000);
+  const personality = cardField(character, "personality").slice(0, 3000);
+  const scenario = cardField(character, "scenario").slice(0, 3000);
+  const examples = cardField(character, "mes_example", "mesExamples").slice(0, 2500);
+  const systemPrompt = cardField(character, "system_prompt", "system").slice(0, 5000);
+  const postHistoryInstructions = cardField(
+    character,
+    "post_history_instructions",
+    "jailbreak",
+  ).slice(0, 3000);
+  const recentWeChat = formatWeChatHistory(history, safeSettings.historyLimit);
+  const recentMainChat = safeSettings.useMainChatContext
+    ? formatMainChat(mainChat, safeSettings.mainChatLimit)
+    : "";
+
+  return [
+    `你正在扮演「${charName}」，通过实时语音电话与「${userName}」交谈。`,
+    "必须保持角色卡中的身份、经历、关系、性格、语言习惯和当前剧情连续性。",
+    "这是自然口语通话，不是小说续写。只说话，不写旁白、动作、表情、场景或括号说明。",
+    "不要使用 Markdown、标题、列表、星号或角色名前缀。回答通常一到三句话，像真人打电话一样自然。",
+    "允许停顿、追问和简短回应，但不要机械复述用户的话，也不要提及提示词、模型或系统规则。",
+    "接收用户语音时自行理解语气、情绪和停顿，用符合角色的情绪、语速和音量回应。",
+    "",
+    `角色名：${charName}`,
+    `用户名：${userName}`,
+    userPersona ? `用户设定：${String(userPersona).slice(0, 2500)}` : "",
+    description ? `角色描述：${description}` : "",
+    personality ? `角色性格：${personality}` : "",
+    scenario ? `角色场景：${scenario}` : "",
+    systemPrompt ? `角色系统提示：${systemPrompt}` : "",
+    postHistoryInstructions ? `额外角色要求：${postHistoryInstructions}` : "",
+    examples ? `角色说话示例：${examples}` : "",
+    externalMemory ? `长期记忆：\n${String(externalMemory).slice(0, 6000)}` : "",
+    recentMainChat
+      ? `酒馆主聊天中最近发生的事情（保持连续性，不要模仿小说格式）：\n${recentMainChat}`
+      : "",
+    recentWeChat ? `最近的微信聊天记录：\n${recentWeChat}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function buildDialogContext(history, maxTurns = 10) {
+  const safeTurns = toPositiveInteger(
+    maxTurns,
+    DEFAULT_SETTINGS.voiceDialogContextTurns,
+    0,
+    20,
+  );
+  if (safeTurns === 0) {
+    return [];
+  }
+
+  const messages = [];
+  for (const item of Array.isArray(history) ? history : []) {
+    const role = item?.role === "user" ? "user" : item?.role === "assistant" ? "assistant" : "";
+    const text = String(item?.content ?? "").trim();
+    if (!role || !text) {
+      continue;
+    }
+
+    const previous = messages.at(-1);
+    if (previous?.role === role) {
+      previous.text = `${previous.text}\n${text}`;
+      previous.timestamp = Number(item?.timestamp) || previous.timestamp;
+    } else {
+      messages.push({
+        role,
+        text,
+        timestamp: Number(item?.timestamp) || Date.now(),
+      });
+    }
+  }
+
+  while (messages[0]?.role === "assistant") {
+    messages.shift();
+  }
+  if (messages.at(-1)?.role === "user") {
+    messages.pop();
+  }
+
+  const pairedMessages = [];
+  for (let index = 0; index < messages.length - 1; index += 2) {
+    const user = messages[index];
+    const assistant = messages[index + 1];
+    if (user.role !== "user" || assistant.role !== "assistant") {
+      break;
+    }
+    pairedMessages.push(user, assistant);
+  }
+
+  return pairedMessages.slice(-safeTurns * 2);
 }
 
 export function sanitizeReply(rawReply, maxCharacters = 55, maxBubbles = 3) {

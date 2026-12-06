@@ -7,6 +7,7 @@ import {
   sanitizeReply,
   visibleCharacterCount,
 } from "./core.js";
+import { createSeeduplexCall } from "./voice-call.js";
 
 const MODULE_NAME = "wechat_sim";
 const CHAT_STORAGE_KEY = "st-wechat-sim:chats:v1";
@@ -19,6 +20,7 @@ const runtime = {
   isOpen: false,
   settings: normalizeSettings({}),
 };
+let voiceCallController = null;
 
 function getContext() {
   return globalThis.SillyTavern?.getContext?.() ?? null;
@@ -113,6 +115,34 @@ function createElement(tagName, className, text) {
     element.textContent = text;
   }
   return element;
+}
+
+function ensureVoiceCall() {
+  createUi();
+  if (!voiceCallController) {
+    voiceCallController = createSeeduplexCall({
+      getRoot,
+      getContext,
+      getCharacter: getActiveCharacter,
+      getThread: getActiveThread,
+      getSettings: () => runtime.settings,
+      avatarMarkup,
+      appendMessage,
+      writeMemory: async (detail) => {
+        const character = getActiveCharacter();
+        await writeExternalMemory({
+          ...detail,
+          characterKey: characterKey(character, "unknown-character"),
+          characterName:
+            detail.characterName || characterDisplayName(character),
+        });
+      },
+      collectMemory: collectExternalMemory,
+      showToast,
+    });
+    voiceCallController.bindUi();
+  }
+  return voiceCallController;
 }
 
 function avatarMarkup(character) {
@@ -223,9 +253,55 @@ function createUi() {
           <span><b>保存聊天记录</b><small>按角色保存在本机浏览器 localStorage</small></span>
           <input data-setting="persistHistory" type="checkbox">
         </label>
+        <div class="wechat-settings-section-title">Seeduplex 实时语音</div>
+        <label class="wechat-setting-row is-stacked">
+          <span><b>本机语音桥</b><small>密钥由 voice-server 保存，不填在插件里</small></span>
+          <input data-setting="voiceBridgeUrl" type="text" spellcheck="false">
+        </label>
+        <label class="wechat-setting-row is-stacked">
+          <span><b>角色音色 ID</b><small>使用火山引擎 TTS 3.0 或声音复刻音色</small></span>
+          <input data-setting="voiceId" type="text" spellcheck="false">
+        </label>
+        <label class="wechat-setting-row">
+          <span><b>语速</b><small>-50 到 100，0 为默认</small></span>
+          <input data-setting="voiceSpeed" type="number" min="-50" max="100">
+        </label>
+        <label class="wechat-setting-row">
+          <span><b>音量</b><small>-50 到 100，0 为默认</small></span>
+          <input data-setting="voiceLoudness" type="number" min="-50" max="100">
+        </label>
+        <label class="wechat-setting-row">
+          <span><b>历史上下文轮数</b><small>最多传入最近 20 组问答</small></span>
+          <input data-setting="voiceDialogContextTurns" type="number" min="0" max="20">
+        </label>
         <button type="button" class="wechat-danger-button" data-wechat-clear>清空当前角色的微信记录</button>
-        <p class="wechat-stage-note">当前版本：文字微信 MVP。语音通话、图片生成和柏宝书写入适配将在后续阶段接入。</p>
+        <p class="wechat-stage-note">实时语音使用 Seeduplex 端到端模型。请先在 Termux 启动 voice-server，浏览器不会接触 API Key。</p>
       </div>
+      <section class="wechat-call-layer" hidden aria-label="实时语音通话">
+        <div class="wechat-call-orbit"></div>
+        <div class="wechat-call-content">
+          <div class="wechat-call-top">
+            <span class="wechat-call-eyebrow">DOUBAO · SEEDUPLEX</span>
+            <strong class="wechat-call-name">角色</strong>
+            <span class="wechat-call-status">正在连接语音桥</span>
+            <span class="wechat-call-duration">00:00</span>
+            <div class="wechat-call-avatar"></div>
+          </div>
+          <div class="wechat-call-subtitles">
+            <p class="wechat-call-user"></p>
+            <p class="wechat-call-assistant"></p>
+            <small class="wechat-call-detail">加载角色与聊天上下文</small>
+          </div>
+          <div class="wechat-call-actions">
+            <button type="button" class="wechat-call-action" data-call-mute aria-label="麦克风静音">
+              <span>🎙</span><small>静音</small>
+            </button>
+            <button type="button" class="wechat-call-action is-hangup" data-call-hangup aria-label="挂断">
+              <span>☎</span><small>挂断</small>
+            </button>
+          </div>
+        </div>
+      </section>
     </section>
     <div class="wechat-toast" role="status"></div>
   `;
@@ -254,7 +330,7 @@ function bindUiEvents(root) {
   root.querySelector("[data-wechat-more]")?.addEventListener("click", openSettingsSheet);
   root.querySelector("[data-wechat-sheet-close]")?.addEventListener("click", closeSettingsSheet);
   root.querySelector("[data-wechat-call]")?.addEventListener("click", () => {
-    showToast("语音通话需要麦克风、语音识别、角色模型和 TTS 服务链路，第二阶段接入。");
+    ensureVoiceCall().start();
   });
   root.querySelector("[data-wechat-clear]")?.addEventListener("click", clearCurrentThread);
 
@@ -262,7 +338,11 @@ function bindUiEvents(root) {
     control.addEventListener("change", () => {
       const settingName = control.dataset.setting;
       runtime.settings[settingName] =
-        control.type === "checkbox" ? control.checked : Number(control.value);
+        control.type === "checkbox"
+          ? control.checked
+          : control.type === "number"
+            ? Number(control.value)
+            : control.value;
       runtime.settings = normalizeSettings(runtime.settings);
       const context = getContext();
       if (context?.extensionSettings) {
@@ -305,6 +385,9 @@ function openWeChat() {
 
 function closeWeChat() {
   const root = getRoot();
+  if (voiceCallController?.isActive()) {
+    voiceCallController.stop();
+  }
   runtime.isOpen = false;
   root?.classList.remove("is-open", "is-settings-open");
   root?.setAttribute("aria-hidden", "true");
@@ -337,7 +420,9 @@ function appendMessageElement(container, message, animate = true) {
 
   const row = createElement(
     "div",
-    `wechat-message-row is-${message.role === "user" ? "user" : "assistant"}`,
+    `wechat-message-row is-${message.role === "user" ? "user" : "assistant"}${
+      message.kind === "call" ? " is-call" : ""
+    }`,
   );
   if (animate) {
     row.classList.add("is-new");
@@ -368,6 +453,8 @@ function appendMessage(message) {
   const normalized = {
     role: message.role === "user" ? "user" : "assistant",
     content: String(message.content || "").trim(),
+    kind: message.kind === "call" ? "call" : "text",
+    timestamp: Number(message.timestamp) || Date.now(),
     time: message.time || new Date().toLocaleTimeString("zh-CN", {
       hour: "2-digit",
       minute: "2-digit",

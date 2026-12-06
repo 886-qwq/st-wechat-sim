@@ -512,6 +512,36 @@
   accent-color: var(--wx-blue);
 }
 
+.wechat-setting-row.is-stacked {
+  display: grid;
+  gap: 9px;
+}
+
+.wechat-setting-row.is-stacked input[type="text"] {
+  width: 100%;
+  padding: 10px 11px;
+  border: 1px solid #d9e0ea;
+  border-radius: 10px;
+  outline: 0;
+  background: white;
+  color: #1c2940;
+  font: inherit;
+  font-size: 12px;
+}
+
+.wechat-setting-row.is-stacked input[type="text"]:focus {
+  border-color: #8bafe1;
+  box-shadow: 0 0 0 3px rgb(79 142 232 / 12%);
+}
+
+.wechat-settings-section-title {
+  margin: 22px 0 4px;
+  color: #405473;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
 .wechat-danger-button {
   width: 100%;
   margin-top: 18px;
@@ -530,6 +560,207 @@
   color: #607089;
   font-size: 11px;
   line-height: 1.65;
+}
+
+.wechat-call-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 18%, rgb(179 218 255 / 78%), transparent 26%),
+    linear-gradient(165deg, #18375f 0%, #2d5d95 46%, #a9c9ee 100%);
+  color: white;
+}
+
+.wechat-call-layer[hidden] {
+  display: none;
+}
+
+.wechat-call-orbit {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  width: 260px;
+  height: 260px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 50%;
+  transform: translateX(-50%);
+}
+
+.wechat-call-orbit::before,
+.wechat-call-orbit::after {
+  position: absolute;
+  inset: -34px;
+  border: 1px solid rgb(255 255 255 / 13%);
+  border-radius: inherit;
+  content: "";
+}
+
+.wechat-call-orbit::after {
+  inset: -70px;
+  border-color: rgb(255 255 255 / 8%);
+}
+
+.wechat-call-layer.is-listening .wechat-call-orbit {
+  animation: wechat-call-breathe 2.2s ease-in-out infinite;
+}
+
+@keyframes wechat-call-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translateX(-50%) scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.03);
+  }
+}
+
+.wechat-call-content {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 40px 22px max(26px, env(safe-area-inset-bottom));
+}
+
+.wechat-call-top {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.wechat-call-eyebrow {
+  margin-bottom: 16px;
+  color: rgb(225 242 255 / 70%);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+}
+
+.wechat-call-name {
+  max-width: 90%;
+  overflow: hidden;
+  font-size: 25px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wechat-call-status {
+  margin-top: 5px;
+  color: rgb(239 248 255 / 88%);
+  font-size: 13px;
+}
+
+.wechat-call-duration {
+  margin-top: 6px;
+  color: rgb(225 242 255 / 64%);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wechat-call-avatar {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  margin-top: 30px;
+  border: 2px solid rgb(255 255 255 / 55%);
+  border-radius: 38px;
+  background: linear-gradient(145deg, #9fc4ec, #5788c7);
+  box-shadow: 0 22px 65px rgb(12 31 61 / 42%);
+  font-size: 34px;
+  font-weight: 800;
+}
+
+.wechat-call-avatar .wechat-avatar-image {
+  object-fit: cover;
+}
+
+.wechat-call-subtitles {
+  width: 100%;
+  min-height: 150px;
+  display: grid;
+  align-content: center;
+  gap: 12px;
+  padding: 0 6px;
+  text-align: center;
+}
+
+.wechat-call-subtitles p {
+  min-height: 1em;
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+.wechat-call-user {
+  color: rgb(220 239 255 / 70%);
+  font-size: 13px;
+}
+
+.wechat-call-assistant {
+  color: white;
+  font-size: 17px;
+  font-weight: 600;
+  text-shadow: 0 2px 18px rgb(14 39 76 / 40%);
+}
+
+.wechat-call-detail {
+  color: rgb(222 240 255 / 52%);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.wechat-call-actions {
+  display: flex;
+  justify-content: center;
+  gap: 72px;
+}
+
+.wechat-call-action {
+  width: 70px;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  color: white;
+  font: inherit;
+}
+
+.wechat-call-action > span {
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 15%);
+  backdrop-filter: blur(12px);
+  font-size: 23px;
+}
+
+.wechat-call-action small {
+  color: rgb(238 248 255 / 75%);
+  font-size: 10px;
+}
+
+.wechat-call-action.is-hangup > span {
+  border-color: rgb(255 138 147 / 45%);
+  background: #e04755;
+  transform: rotate(135deg);
+}
+
+.wechat-call-action.is-muted > span {
+  background: rgb(20 34 52 / 62%);
+  opacity: 0.72;
 }
 
 .wechat-toast {

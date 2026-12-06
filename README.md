@@ -4,7 +4,7 @@
 
 ## 当前版本
 
-`0.2.0` 是文字聊天 MVP：
+`0.3.0` 加入 Seeduplex 端到端实时语音通话：
 
 - 按角色隔离并保存微信聊天记录
 - 读取当前角色卡与近期酒馆主聊天
@@ -13,8 +13,13 @@
 - 提示词强制纯对话，移除常见旁白、动作和 Markdown
 - 支持单条字数、气泡数、上下文条数和保存开关
 - 为柏宝书等外部记忆插件提供 `recall` / `remember` 适配点
+- 通过本机语音桥连接豆包 Seeduplex
+- 麦克风 16 kHz PCM 上行、24 kHz PCM 下行和实时字幕
+- 用户开始说话时停止当前角色播报，支持 `response.cancel` 打断
+- 通话文字记录写回当前角色的微信聊天
 
-语音通话与角色生图尚未接入真实服务。界面和适配边界已预留，避免在 API 未验证时伪装成可用功能。
+实时语音需要单独启动 `voice-server`；API Key 不进入浏览器或 GitHub。
+角色生图尚未接入。
 
 ## 安装
 
@@ -79,10 +84,38 @@ window.addEventListener("st-wechat-sim:exchange", (event) => {
 
 确认柏宝书版本和源码后，可以把这些临时代码收敛为稳定桥接模块。
 
+## Seeduplex 实时语音
+
+官方协议说明见 [docs/SEEDUPLEX-PROTOCOL.md](docs/SEEDUPLEX-PROTOCOL.md)。
+
+在 Termux 安装并启动语音桥：
+
+```bash
+cd ~/SillyTavern/public/scripts/extensions/third-party/st-wechat-sim/voice-server
+python -m pip install -r requirements.txt
+cp .env.example .env
+```
+
+编辑 `.env`，填写 `VOLC_API_KEY`，然后运行：
+
+```bash
+python seeduplex_bridge.py
+```
+
+插件默认连接：
+
+```text
+ws://127.0.0.1:8788/seeduplex
+```
+
+进入任意角色聊天，打开微信模拟器，点击右上角电话按钮即可开始通话。
+音色 ID、语速和音量可在微信设置中修改。
+
 ## 本地检查
 
 ```bash
 npm test
 ```
 
-没有构建步骤，也不需要安装依赖。
+文字扩展没有构建步骤。实时语音桥需要安装 `voice-server/requirements.txt`
+中的 Python WebSocket 依赖。
